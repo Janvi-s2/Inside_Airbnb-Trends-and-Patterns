@@ -1,3 +1,230 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+import plotly.express as px
+import plotly.graph_objects as go
+from pathlib import Path
+
+st.set_page_config(
+    page_title="Airbnb Insights | Analytics Dashboard",
+    page_icon="🏡",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+# ---------- Styling ----------
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
+html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
+.stApp { background: radial-gradient(circle at 15% 0%, #172b42 0%, #0b1220 38%, #080e18 100%); color: #edf3fb; }
+.block-container { padding-top: 1.6rem; padding-bottom: 2.5rem; max-width: 1500px; }
+section[data-testid="stSidebar"] { background: #101b2b; border-right: 1px solid #26364a; }
+.hero { padding: 26px 30px; border: 1px solid #30445e; border-radius: 20px;
+        background: linear-gradient(115deg, rgba(30,55,82,.95), rgba(18,31,49,.92));
+        margin-bottom: 22px; }
+.hero h1 { font-family: Manrope,sans-serif; font-size: 2.1rem; margin: 0; color: #f5f8ff; }
+.hero p { color: #b5c6d9; margin: 7px 0 0 0; font-size: 1rem; }
+.kpi { background: linear-gradient(145deg,#17283c,#111d2d); border: 1px solid #2b4058;
+       border-radius: 16px; padding: 17px 18px; min-height: 112px; }
+.kpi-label { color:#9fb3c9; font-size:.83rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
+.kpi-value { color:#f4f8ff; font-family:Manrope,sans-serif; font-size:1.75rem; font-weight:800; margin-top:8px; }
+.kpi-sub { color:#8da6bf; font-size:.78rem; margin-top:2px; }
+.section-title { font-family:Manrope,sans-serif; font-size:1.25rem; font-weight:800; color:#edf5ff; margin: 12px 0 4px; }
+.section-note { color:#93a9c0; font-size:.88rem; margin-bottom:12px; }
+div[data-testid="stMetric"] { background:#142338; border:1px solid #2b4058; padding:14px 16px; border-radius:14px; }
+div[data-testid="stMetricLabel"] { color:#a9bdd2; }
+div[data-testid="stMetricValue"] { color:#f4f8ff; }
+.stTabs [data-baseweb="tab-list"] { gap:8px; }
+.stTabs [data-baseweb="tab"] { background:#142338; border-radius:10px 10px 0 0; padding:10px 18px; }
+.stTabs [aria-selected="true"] { background:#284b6c !important; }
+div[data-testid="stDataFrame"] { border:1px solid #2b4058; border-radius:12px; }
+div[data-testid="stAlert"] { border-radius:12px; }
+</style>
+""", unsafe_allow_html=True)
+
+PLOT = dict(
+    template="plotly_dark",
+    paper_bgcolor="rgba(0,0,0,0)",
+    plot_bgcolor="rgba(0,0,0,0)",
+    font=dict(family="DM Sans", color="#dce8f5"),
+    margin=dict(l=18, r=18, t=55, b=18),
+    colorway=["#59c3c3", "#7c9cff", "#f6bd60", "#c792ea", "#f28482", "#84dcc6"]
+)
+
+def normalize_columns(df):
+    df = df.copy()
+    df.columns = [str(c).strip().lower().replace(" ", "_") for c in df.columns]
+    aliases = {
+        "host_id": ["host_id", "hostid"],
+        "host_name": ["host_name", "hostname"],
+        "neighbourhood_group": ["neighbourhood_group", "neighborhood_group", "neighbourhoodgroup", "neighborhoodgroup"],
+        "neighbourhood": ["neighbourhood", "neighborhood"],
+        "room_type": ["room_type", "roomtype"],
+        "price": ["price"],
+        "service_fee": ["service_fee"],
+        "number_of_reviews": ["number_of_reviews", "numberofreviews"],
+        "last_review": ["last_review", "lastreview"],
+        "review_rate_number": ["review_rate_number", "review_rating", "reviewratenumber"],
+        "calculated_host_listings_count": ["calculated_host_listings_count", "calculated_host_listings", "host_listings_count"],
+        "availability_365": ["availability_365", "availability365"],
+        "minimum_nights": ["minimum_nights", "minimum_nights"],
+        "name": ["name", "listing_name"],
+        "host_identity_verified": ["host_identity_verified", "host_verified"]
+    }
+    rename = {}
+    for target, choices in aliases.items():
+        for c in choices:
+            if c in df.columns:
+                rename[c] = target
+                break
+    return df.rename(columns=rename)
+
+def clean_data(raw):
+    df = normalize_columns(raw)
+    # Standardise text values and common spelling variations used in the notebook.
+    for c in ["neighbourhood_group", "neighbourhood", "room_type", "host_name", "host_identity_verified", "name"]:
+        if c in df.columns:
+            df[c] = df[c].astype("string").str.strip()
+    if "neighbourhood_group" in df.columns:
+        df["neighbourhood_group"] = df["neighbourhood_group"].replace({
+            "brookln": "Brooklyn", "manhatan": "Manhattan",
+            "brooklyn": "Brooklyn", "manhattan": "Manhattan"
+        })
+    for c in ["price", "service_fee", "number_of_reviews", "review_rate_number",
+              "calculated_host_listings_count", "availability_365", "minimum_nights",
+              "construction_year"]:
+        if c in df.columns:
+            df[c] = pd.to_numeric(df[c].astype(str).str.replace(r"[$,]", "", regex=True), errors="coerce")
+    if "last_review" in df.columns:
+        df["last_review"] = pd.to_datetime(df["last_review"], errors="coerce")
+        df["last_review_month"] = df["last_review"].dt.month
+        df["last_review_year"] = df["last_review"].dt.year
+    if "id" in df.columns:
+        df = df.drop_duplicates(subset=["id"])
+    if "name" in df.columns:
+        df = df.dropna(subset=["name"])
+    for c in ["price", "number_of_reviews", "review_rate_number", "availability_365",
+              "calculated_host_listings_count", "minimum_nights"]:
+        if c in df.columns:
+            df[c] = df[c].fillna(df[c].median() if df[c].notna().any() else 0)
+    if "host_name" in df.columns:
+        df["host_name"] = df["host_name"].fillna("Unknown")
+    if "neighbourhood_group" in df.columns:
+        df["neighbourhood_group"] = df["neighbourhood_group"].fillna("Not mentioned")
+    if "neighbourhood" in df.columns:
+        df["neighbourhood"] = df["neighbourhood"].fillna("Not mentioned")
+    if "room_type" in df.columns:
+        df["room_type"] = df["room_type"].fillna("Not mentioned")
+    return df
+
+def money(v):
+    return "—" if pd.isna(v) else f"${v:,.0f}"
+
+def kpi(label, value, sub=""):
+    st.markdown(f"""<div class="kpi"><div class="kpi-label">{label}</div>
+    <div class="kpi-value">{value}</div><div class="kpi-sub">{sub}</div></div>""", unsafe_allow_html=True)
+
+def chart_layout(fig, height=360):
+    fig.update_layout(**PLOT, height=height)
+    return fig
+
+def require_columns(df, cols):
+    missing = [c for c in cols if c not in df.columns]
+    if missing:
+        st.error("This chart needs these columns in the CSV: " + ", ".join(missing))
+        return False
+    return True
+
+# ---------- Data source ----------
+st.sidebar.markdown("## 🏡 Airbnb Insights")
+st.sidebar.caption("Explore listing, pricing, host and guest-review trends.")
+uploaded = st.sidebar.file_uploader("Upload your Airbnb CSV", type=["csv"])
+df_raw = None
+if uploaded is not None:
+    try:
+        df_raw = pd.read_csv(uploaded, low_memory=False)
+    except Exception as e:
+        st.sidebar.error(f"Could not read CSV: {e}")
+else:
+    for filename in ["Airbnb_New.csv", "Airbnb_Open_Data.csv", "airbnb.csv"]:
+        if Path(filename).exists():
+            df_raw = pd.read_csv(filename, low_memory=False)
+            st.sidebar.success(f"Loaded {filename}")
+            break
+
+if df_raw is None:
+    st.markdown("""<div class="hero"><h1>🏡 Airbnb Market Intelligence</h1>
+    <p>Interactive dashboard for listing distribution, pricing, availability, hosts and guest engagement.</p></div>""", unsafe_allow_html=True)
+    st.info("Upload the cleaned **Airbnb_New.csv** file (created at the end of your notebook), or the original Airbnb CSV, using the sidebar to open the dashboard.")
+    st.markdown("**Tip for Streamlit deployment:** add `app.py` and `requirements.txt` to GitHub. You can upload the CSV in the deployed app, or keep `Airbnb_New.csv` in the same GitHub repository.")
+    st.stop()
+
+df = clean_data(df_raw)
+if df.empty:
+    st.error("No rows are available after cleaning. Please check your CSV file.")
+    st.stop()
+
+# Filters
+st.sidebar.markdown("---")
+st.sidebar.markdown("### 🔎 Dashboard Filters")
+if "neighbourhood_group" in df.columns:
+    groups = sorted(df["neighbourhood_group"].dropna().astype(str).unique().tolist())
+    selected_groups = st.sidebar.multiselect("Neighbourhood group", groups, default=groups)
+    if selected_groups:
+        df = df[df["neighbourhood_group"].astype(str).isin(selected_groups)]
+if "room_type" in df.columns:
+    rooms = sorted(df["room_type"].dropna().astype(str).unique().tolist())
+    selected_rooms = st.sidebar.multiselect("Room type", rooms, default=rooms)
+    if selected_rooms:
+        df = df[df["room_type"].astype(str).isin(selected_rooms)]
+if "price" in df.columns and df["price"].notna().any():
+    pmin, pmax = float(df.price.min()), float(df.price.max())
+    if pmin < pmax:
+        price_range = st.sidebar.slider("Price range ($)", pmin, pmax, (pmin, pmax))
+        df = df[df.price.between(price_range[0], price_range[1])]
+if "availability_365" in df.columns and df["availability_365"].notna().any():
+    amin, amax = int(df.availability_365.min()), int(df.availability_365.max())
+    if amin < amax:
+        availability_range = st.sidebar.slider("Availability (days)", amin, amax, (amin, amax))
+        df = df[df.availability_365.between(*availability_range)]
+if df.empty:
+    st.warning("No listings match the selected filters. Change or reset the filters.")
+    st.stop()
+
+# ---------- Header and KPIs ----------
+st.markdown("""<div class="hero"><h1>🏡 Airbnb Market Intelligence</h1>
+<p>Explore where listings are concentrated, how prices vary, and what drives guest engagement.</p></div>""", unsafe_allow_html=True)
+
+total_listings = df["id"].nunique() if "id" in df.columns else len(df)
+total_hosts = df["host_id"].nunique() if "host_id" in df.columns else (df["host_name"].nunique() if "host_name" in df.columns else 0)
+avg_price = df["price"].mean() if "price" in df.columns else np.nan
+avg_avail = df["availability_365"].mean() if "availability_365" in df.columns else np.nan
+total_reviews = df["number_of_reviews"].sum() if "number_of_reviews" in df.columns else np.nan
+avg_rating = df["review_rate_number"].mean() if "review_rate_number" in df.columns else np.nan
+
+cols = st.columns(5)
+with cols[0]: kpi("Total listings", f"{total_listings:,.0f}", "Listings in current selection")
+with cols[1]: kpi("Total hosts", f"{total_hosts:,.0f}", "Unique hosts")
+with cols[2]: kpi("Average price", money(avg_price), "Per listing")
+with cols[3]: kpi("Avg. availability", f"{avg_avail:,.0f} days" if pd.notna(avg_avail) else "—", "Out of 365 days")
+with cols[4]: kpi("Total reviews", f"{total_reviews:,.0f}" if pd.notna(total_reviews) else "—", f"Average rating: {avg_rating:.2f}" if pd.notna(avg_rating) else "Rating unavailable")
+
+st.markdown("")
+overview, pricing, availability, hosts, reviews, anomalies = st.tabs([
+    "📊 Overview", "💰 Pricing", "📅 Availability", "👤 Host Analysis", "⭐ Reviews", "🚩 Outliers"
+])
+
+with overview:
+    left, right = st.columns(2)
+    with left:
+        st.markdown('<div class="section-title">Listings by neighbourhood group</div><div class="section-note">Compare the volume of listings across areas.</div>', unsafe_allow_html=True)
+        if require_columns(df, ["neighbourhood_group"]):
+            s = df["neighbourhood_group"].value_counts().rename_axis("Area").reset_index(name="Listings")
+            st.plotly_chart(chart_layout(px.bar(s, x="Area", y="Listings", color="Area", text_auto=".2s")), use_container_width=True)
+    with right:
+        st.markdown('<div class="section-title">Room type mix</div><div class="section-note">Share of listings by property/room category.</div>', unsafe_allow_html=True)
+        if require_columns(df, ["room_type"]):
             s = df["room_type"].value_counts().rename_axis("Room type").reset_index(name="Listings")
             st.plotly_chart(chart_layout(px.pie(s, names="Room type", values="Listings", hole=.58)), use_container_width=True)
     left, right = st.columns(2)
