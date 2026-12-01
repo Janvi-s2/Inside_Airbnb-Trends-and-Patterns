@@ -139,25 +139,28 @@ def require_columns(df, cols):
 # ---------- Data source ----------
 st.sidebar.markdown("## 🏡 Airbnb Insights")
 st.sidebar.caption("Explore listing, pricing, host and guest-review trends.")
-uploaded = st.sidebar.file_uploader("Upload your Airbnb CSV", type=["csv"])
-df_raw = None
-if uploaded is not None:
-    try:
-        df_raw = pd.read_csv(uploaded, low_memory=False)
-    except Exception as e:
-        st.sidebar.error(f"Could not read CSV: {e}")
-else:
-    for filename in ["Airbnb_New.csv", "Airbnb_Open_Data.csv", "airbnb.csv"]:
-        if Path(filename).exists():
-            df_raw = pd.read_csv(filename, low_memory=False)
-            st.sidebar.success(f"Loaded {filename}")
-            break
 
-if df_raw is None:
-    st.markdown("""<div class="hero"><h1>🏡 Airbnb Market Intelligence</h1>
-    <p>Interactive dashboard for listing distribution, pricing, availability, hosts and guest engagement.</p></div>""", unsafe_allow_html=True)
-    st.info("Upload the cleaned **Airbnb_New.csv** file (created at the end of your notebook), or the original Airbnb CSV, using the sidebar to open the dashboard.")
-    st.markdown("**Tip for Streamlit deployment:** add `app.py` and `requirements.txt` to GitHub. You can upload the CSV in the deployed app, or keep `Airbnb_New.csv` in the same GitHub repository.")
+# Users can upload a CSV in the sidebar. If no file is uploaded, use the
+# optional default CSV stored beside app.py in the GitHub repository.
+DATA_FILE = Path(__file__).parent / "Airbnb_New.csv"
+uploaded_file = st.sidebar.file_uploader(
+    "Upload Airbnb CSV",
+    type=["csv"],
+    help="Choose your cleaned Airbnb CSV file to load the dashboard."
+)
+
+try:
+    if uploaded_file is not None:
+        df_raw = pd.read_csv(uploaded_file, low_memory=False)
+        st.sidebar.success("Uploaded dataset loaded successfully.")
+    elif DATA_FILE.exists():
+        df_raw = pd.read_csv(DATA_FILE, low_memory=False)
+        st.sidebar.success("Default Airbnb dataset loaded.")
+    else:
+        st.info("Upload an Airbnb CSV file from the sidebar to view the dashboard.")
+        st.stop()
+except Exception as e:
+    st.error(f"Could not read the selected CSV file: {e}")
     st.stop()
 
 df = clean_data(df_raw)
