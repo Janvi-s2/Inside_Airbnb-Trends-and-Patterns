@@ -157,7 +157,6 @@ try:
         df_raw = pd.read_csv(DATA_FILE, low_memory=False)
         st.sidebar.success("Default Airbnb dataset loaded.")
     else:
-        st.info("Upload an Airbnb CSV file from the sidebar to view the dashboard.")
         st.stop()
 except Exception as e:
     st.error(f"Could not read the selected CSV file: {e}")
