@@ -156,9 +156,7 @@ else:
 if df_raw is None:
     st.markdown("""<div class="hero"><h1>🏡 Airbnb Market Intelligence</h1>
     <p>Interactive dashboard for listing distribution, pricing, availability, hosts and guest engagement.</p></div>""", unsafe_allow_html=True)
-    st.info("Upload the cleaned **Airbnb_New.csv** file (created at the end of your notebook), or the original Airbnb CSV, using the sidebar to open the dashboard.")
-    st.markdown("**Tip for Streamlit deployment:** add `app.py` and `requirements.txt` to GitHub. You can upload the CSV in the deployed app, or keep `Airbnb_New.csv` in the same GitHub repository.")
-    st.stop()
+    
 
 df = clean_data(df_raw)
 if df.empty:
