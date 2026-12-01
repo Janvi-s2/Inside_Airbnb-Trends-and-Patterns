@@ -2,7 +2,7 @@ with b:
             if "neighbourhood" in df.columns:
                 low = df.groupby("neighbourhood", observed=True)["price"].mean().nsmallest(10).sort_values().reset_index()
                 st.plotly_chart(chart_layout(px.bar(low, x="price", y="neighbourhood", orientation="h", color="price", color_continuous_scale="Blues", labels={"price":"Average price","neighbourhood":"Neighbourhood"}, title="10 lowest average-price neighbourhoods")), use_container_width=True)
-        if "service_fee" in df.columns:
+            if "service_fee" in df.columns:
             st.caption(f"Average service fee in this selection: {money(df.service_fee.mean())}")
 
 with availability:
