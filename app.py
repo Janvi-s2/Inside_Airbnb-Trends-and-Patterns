@@ -40,6 +40,18 @@ div[data-testid="stMetricValue"] { color:#f4f8ff; }
 .stTabs [aria-selected="true"] { background:#284b6c !important; }
 div[data-testid="stDataFrame"] { border:1px solid #2b4058; border-radius:12px; }
 div[data-testid="stAlert"] { border-radius:12px; }
+/* Sidebar heading and caption */
+section[data-testid="stSidebar"] h2 {
+    color: #ffffff !important;
+}
+
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
+    color: #ffffff !important;
+}
+
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {
+    color: #ffffff !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -139,27 +151,23 @@ def require_columns(df, cols):
 # ---------- Data source ----------
 st.sidebar.markdown("## 🏡 Airbnb Insights")
 st.sidebar.caption("Explore listing, pricing, host and guest-review trends.")
+uploaded = st.sidebar.file_uploader("Upload your Airbnb CSV", type=["csv"])
+df_raw = None
+if uploaded is not None:
+    try:
+        df_raw = pd.read_csv(uploaded, low_memory=False)
+    except Exception as e:
+        st.sidebar.error(f"Could not read CSV: {e}")
+else:
+    for filename in ["Airbnb_New.csv", "Airbnb_Open_Data.csv", "airbnb.csv"]:
+        if Path(filename).exists():
+            df_raw = pd.read_csv(filename, low_memory=False)
+            st.sidebar.success(f"Loaded {filename}")
+            break
 
-# Users can upload a CSV in the sidebar. If no file is uploaded, use the
-# optional default CSV stored beside app.py in the GitHub repository.
-DATA_FILE = Path(__file__).parent / "Airbnb_New.csv"
-uploaded_file = st.sidebar.file_uploader(
-    "Upload Airbnb CSV",
-    type=["csv"],
-    help="Choose your cleaned Airbnb CSV file to load the dashboard."
-)
-
-try:
-    if uploaded_file is not None:
-        df_raw = pd.read_csv(uploaded_file, low_memory=False)
-        st.sidebar.success("Uploaded dataset loaded successfully.")
-    elif DATA_FILE.exists():
-        df_raw = pd.read_csv(DATA_FILE, low_memory=False)
-        st.sidebar.success("Default Airbnb dataset loaded.")
-    else:
-        st.stop()
-except Exception as e:
-    st.error(f"Could not read the selected CSV file: {e}")
+if df_raw is None:
+    st.markdown("""<div class="hero"><h1>🏡 Airbnb Market Intelligence</h1>
+    <p>Interactive dashboard for listing distribution, pricing, availability, hosts and guest engagement.</p></div>""", unsafe_allow_html=True)
     st.stop()
 
 df = clean_data(df_raw)
@@ -282,10 +290,10 @@ with availability:
         if "name" in df.columns:
             a, b = st.columns(2)
             with a:
-                st.markdown("**10 most available listings**")
+                st.markdown("*10 most available listings*")
                 st.dataframe(df.nlargest(10, "availability_365")[["name","availability_365"]].rename(columns={"name":"Listing","availability_365":"Available days"}), use_container_width=True, hide_index=True)
             with b:
-                st.markdown("**10 least available listings**")
+                st.markdown("*10 least available listings*")
                 st.dataframe(df.nsmallest(10, "availability_365")[["name","availability_365"]].rename(columns={"name":"Listing","availability_365":"Available days"}), use_container_width=True, hide_index=True)
 
 with hosts:
@@ -301,7 +309,7 @@ with hosts:
     if "host_identity_verified" in df.columns:
         metrics = [c for c in ["price","review_rate_number","number_of_reviews"] if c in df.columns]
         if metrics:
-            st.markdown("**Verified vs. unverified hosts**")
+            st.markdown("*Verified vs. unverified hosts*")
             s = df.groupby("host_identity_verified", observed=True)[metrics].mean().reset_index()
             st.dataframe(s, use_container_width=True, hide_index=True)
             if "price" in metrics:
